@@ -1,0 +1,11 @@
+{
+    "name": "Fuddle",
+    "description": "On-Chain Wordle — Daily word tournaments with BEAM, FOMO & BEAMX prizes",
+    "url": "localapp/app/index.html",
+    "icon": "localapp/app/appicon.svg",
+    "guid": "7f5f2f625e564f36a6d249fe51236b8b",
+    "major": 0,
+    "version": "1.0.0",
+    "api_version": "7.3",
+    "min_api_version": "7.3"
+}

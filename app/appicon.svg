@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#151210"/>
+      <stop offset="100%" style="stop-color:#0C0A09"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#BFFF00"/>
+      <stop offset="100%" style="stop-color:#8BC34A"/>
+    </linearGradient>
+    <linearGradient id="correctGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#34D399"/>
+      <stop offset="100%" style="stop-color:#10B981"/>
+    </linearGradient>
+    <linearGradient id="presentGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#FBBF24"/>
+      <stop offset="100%" style="stop-color:#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="glowGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" style="stop-color:#BFFF00;stop-opacity:0.15"/>
+      <stop offset="100%" style="stop-color:#BFFF00;stop-opacity:0"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="tileGlow">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#BFFF00" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded square -->
+  <rect x="4" y="4" width="248" height="248" rx="48" ry="48" fill="url(#bg)" stroke="#2A2523" stroke-width="2"/>
+
+  <!-- Subtle top glow -->
+  <ellipse cx="128" cy="40" rx="100" ry="50" fill="url(#glowGrad)"/>
+
+  <!-- 3x3 Wordle tile grid (representing the game) -->
+  <!-- Row 1: F U D -->
+  <!-- Tile: correct (green) - F -->
+  <rect x="44" y="56" width="48" height="48" rx="8" fill="url(#correctGrad)" filter="url(#tileGlow)"/>
+  <text x="68" y="90" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">F</text>
+
+  <!-- Tile: present (yellow) - U -->
+  <rect x="104" y="56" width="48" height="48" rx="8" fill="url(#presentGrad)"/>
+  <text x="128" y="90" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">U</text>
+
+  <!-- Tile: absent (dark) - D -->
+  <rect x="164" y="56" width="48" height="48" rx="8" fill="#2A2523" stroke="#3A3533" stroke-width="1"/>
+  <text x="188" y="90" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#78716C" text-anchor="middle" dominant-baseline="central">D</text>
+
+  <!-- Row 2: D L E -->
+  <!-- Tile: absent - D -->
+  <rect x="44" y="116" width="48" height="48" rx="8" fill="#2A2523" stroke="#3A3533" stroke-width="1"/>
+  <text x="68" y="150" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#78716C" text-anchor="middle" dominant-baseline="central">D</text>
+
+  <!-- Tile: correct (green) - L -->
+  <rect x="104" y="116" width="48" height="48" rx="8" fill="url(#correctGrad)"/>
+  <text x="128" y="150" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">L</text>
+
+  <!-- Tile: correct (green) - E -->
+  <rect x="164" y="116" width="48" height="48" rx="8" fill="url(#correctGrad)"/>
+  <text x="188" y="150" font-family="'Syne','Space Mono',monospace" font-size="28" font-weight="800" fill="#fff" text-anchor="middle" dominant-baseline="central">E</text>
+
+  <!-- Row 3: Empty tiles (game in progress) -->
+  <rect x="44" y="176" width="48" height="48" rx="8" fill="none" stroke="#3A3533" stroke-width="2"/>
+  <rect x="104" y="176" width="48" height="48" rx="8" fill="none" stroke="#3A3533" stroke-width="2"/>
+  <rect x="164" y="176" width="48" height="48" rx="8" fill="none" stroke="#3A3533" stroke-width="2"/>
+
+  <!-- "FUDDLE" text at bottom with accent color -->
+  <text x="128" y="245" font-family="'Syne','Space Mono',monospace" font-size="16" font-weight="700" fill="#BFFF00" text-anchor="middle" letter-spacing="4" filter="url(#glow)">FUDDLE</text>
+
+  <!-- Small BEAM diamond in bottom-right corner -->
+  <g transform="translate(218, 224) scale(0.6)" opacity="0.5">
+    <polygon points="0,-12 10,0 0,12 -10,0" fill="none" stroke="#25c2a0" stroke-width="2"/>
+  </g>
+</svg>
