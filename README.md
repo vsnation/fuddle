@@ -19,7 +19,7 @@ Fuddle is a daily word tournament game running entirely on-chain via BEAM smart 
 
 ## Install in BEAM Wallet
 
-1. Download `fuddle.dapp` from [Releases](https://github.com/vsnation/fuddle/releases)
+1. Download [`fuddle.dapp`](https://github.com/vsnation/fuddle/raw/main/fuddle.dapp)
 2. Open BEAM Desktop Wallet
 3. Go to **DApp Store** → **Install DApp from file**
 4. Select `fuddle.dapp`
