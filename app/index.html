@@ -3357,7 +3357,6 @@ html, body {
 
 var connector = null;
 var fuddleShader = null;
-var walletBalances = {};
 var isConnected = false;
 
 // Standalone toast (no dependency on parent app)
@@ -3378,19 +3377,10 @@ function showFuddleToast(msg, type) {
     setTimeout(function() { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(function() { toast.remove(); }, 300); }, 3000);
 }
 
-// Refresh wallet balances via connector
-async function refreshWalletBalance() {
-    try {
-        var status = await connector.getWalletStatus();
-        walletBalances = {};
-        if (status) {
-            walletBalances[0] = status.available || 0;
-            if (status.totals) {
-                status.totals.forEach(function(t) { walletBalances[t.asset_id] = t.available || 0; });
-            }
-        }
-    } catch(e) { console.error('refreshWalletBalance failed:', e); }
-}
+// There is no balance reader here on purpose. Inside the desktop wallet a dApp
+// is not given balances, so the one that used to sit here always produced zeros
+// and its only caller has been removed. Block height comes from its own
+// getWalletStatus call further down, which does work.
 
 // Load fuddle shader WASM
 /**
@@ -3484,6 +3474,32 @@ const FUDDLE_CID = 'd08237dd9491a42383f7d01e07bf2f61be9e3e0a8a9cfc7c98a509143436
  * handling - including "Continue" on an unfinished game and the ones that SPEND
  * money. A keyboard or screen-reader user could not resume their own game.
  */
+/**
+ * Turn whatever the shader or wallet returned into a sentence.
+ *
+ * Fourteen sites did `'Failed: ' + fuddleErrorText(result?.error)`. When the
+ * error is an object - which is what a shader error and a JSON-RPC rejection
+ * both are - string concatenation renders it as "[object Object]", so a player
+ * whose transaction was rejected was told "Failed: [object Object]" and had
+ * nothing to act on.
+ */
+function fuddleErrorText(err) {
+    if (err === null || err === undefined) return 'Unknown error';
+    if (typeof err === 'string') return err;
+    if (typeof err !== 'object') return String(err);
+    const bits = [];
+    if (typeof err.message === 'string') bits.push(err.message);
+    else if (err.error && typeof err.error.message === 'string') bits.push(err.error.message);
+    if (typeof err.data === 'string') bits.push(err.data);
+    const text = bits.filter(Boolean).join(' - ').trim();
+    if (text) return text;
+    const code = (typeof err.code === 'number') ? err.code
+               : (err.error && typeof err.error.code === 'number') ? err.error.code : null;
+    // -32021 is the wallet's "user rejected", which deserves plain words.
+    if (code === -32021) return 'You cancelled this in your wallet.';
+    return code !== null ? `The wallet reported error ${code}.` : 'Unknown error';
+}
+
 function fuddleKeyActivate(e) {
     if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
     e.preventDefault();
@@ -3995,64 +4011,23 @@ function fuddleEstimateReward(tournament, myScore) {
 // v5: Balance checking
 // =========================================================================
 
-async function fuddleGetWalletBalance(assetId) {
-    try {
-        await refreshWalletBalance();
-        if (assetId === 0) return walletBalances[0] || 0;
-        return walletBalances[assetId] || 0;
-    } catch(e) { console.error('Balance check failed:', e); return 0; }
-}
-
+// A dApp running inside the BEAM desktop wallet cannot read balances - the
+// wallet does not expose them to it. So there is nothing to check here, and
+// fuddleCheckBalance says yes to everything on purpose: the wallet itself
+// refuses the transaction if the funds are not there.
+//
+// What used to sit here was a balance reader and an insufficient-funds modal
+// that no longer ran, kept alive beside a stub that ignored them. Five call
+// sites still read as though a real affordability check happened. Dead code
+// that looks live is worse than no code: the next person to read it will
+// believe the dApp knows something it cannot know. Removed, and the reason
+// recorded here instead.
 async function fuddleCheckBalance(assetId, amount, assetName) {
-    // Skip client-side balance check — wallet dApp API doesn't reliably
-    // expose balances. The wallet itself will reject if funds are insufficient.
     return true;
 }
 
-function fuddleShowInsufficientBalanceModal(assetId, required, available, assetName) {
-    const overlay = document.createElement('div');
-    overlay.className = 'fuddle-result-overlay';
-    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+// (the insufficient-funds modal lived here; see the note above)
 
-    const reqText = fuddleFormatBeam(required);
-    const availText = fuddleFormatBeam(available);
-    const shortfall = required - available;
-    const shortText = fuddleFormatBeam(shortfall);
-
-    let actionBtn = '';
-    if (assetId === 0) {
-        actionBtn = `<button class="btn btn-accent" style="padding:12px;flex:1;" onclick="window.open('https://buybeam.my','_blank'); this.closest('.fuddle-result-overlay').remove();">Buy BEAM</button>`;
-    } else {
-        actionBtn = `<button class="btn btn-accent" style="padding:12px;flex:1;" onclick="this.closest('.fuddle-result-overlay').remove(); window.open('https://buybeam.my','_blank');">Swap on DEX</button>`;
-    }
-
-    overlay.innerHTML = `
-        <div class="fuddle-result-modal" style="max-width:380px;">
-            <div style="font-size:48px;text-align:center;margin-bottom:8px;">&#9888;</div>
-            <h2 style="color:var(--warning);margin:0 0 8px;text-align:center;font-size:18px;">Insufficient Balance</h2>
-            <div style="background:var(--bg-tertiary);border-radius:12px;padding:16px;margin:16px 0;">
-                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-                    <span style="color:var(--text-muted);font-size:13px;">Required</span>
-                    <span style="color:var(--text-primary);font-weight:600;">${reqText} ${assetName}</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-                    <span style="color:var(--text-muted);font-size:13px;">Available</span>
-                    <span style="color:var(--text-secondary);">${availText} ${assetName}</span>
-                </div>
-                <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.05);padding-top:8px;">
-                    <span style="color:var(--text-muted);font-size:13px;">Shortfall</span>
-                    <span style="color:var(--error);font-weight:600;">${shortText} ${assetName}</span>
-                </div>
-            </div>
-            <div class="fuddle-result-btns">
-                ${actionBtn}
-                <button class="btn btn-outline" style="padding:12px;flex:1;" onclick="this.closest('.fuddle-result-overlay').remove();">Cancel</button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(overlay);
-}
 
 // =========================================================================
 // Entry point
@@ -4201,7 +4176,18 @@ function renderFuddleLobby() {
 
         let actionBtn = '';
         if (isEnded && myScore > 0 && !myClaimed) {
-            actionBtn = `<button class="fuddle-tournament-claim" onclick="fuddleClaimTournamentReward(${cTier}, ${round})">Claim ~${fuddleFormatBeam(estReward)} ${tierAsset.name}</button>`;
+            // Claiming is a contract call and costs BEAM. When the estimate is
+            // zero - or smaller than the fee - pressing this loses money, and it
+            // used to say "Claim ~0 BEAM" with no hint of that. Say what it
+            // costs, and stop offering a claim that cannot pay for itself.
+            const claimWorthIt = estReward > 0 &&
+                (tierAsset.id !== 0 || estReward > FUDDLE_CREATE_FEE_GROTH);
+            actionBtn = claimWorthIt
+                ? `<button class="fuddle-tournament-claim" onclick="fuddleClaimTournamentReward(${cTier}, ${round})">Claim ~${fuddleFormatBeam(estReward)} ${tierAsset.name}
+                     <span style="display:block;font-size:10px;opacity:0.75;font-weight:400;">costs ${fuddleFormatBeam(FUDDLE_CREATE_FEE_GROTH)} BEAM to claim</span></button>`
+                : `<div class="fuddle-tournament-nothing" style="padding:10px;text-align:center;font-size:12px;color:var(--text-muted);line-height:1.5;">
+                     Nothing to claim from this round &mdash; your score did not place.
+                   </div>`;
         } else {
             actionBtn = `<button class="fuddle-tournament-play" onclick="fuddleShowDiffPicker(${cTier})">Play Now</button>`;
         }
@@ -5158,7 +5144,7 @@ async function fuddleDonateToPool(cTier) {
 
     const result = await fuddleTx('donate_to_pool', 'user', `tier=${cTier},amount=${groth}`, `Donate ${beamAmount} BEAM`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -5317,7 +5303,7 @@ async function fuddleCreateGame(difficulty, cTier) {
 
     const result = await fuddleTx('create_game', 'user', `difficulty=${difficulty},tier=${cTier}`, `New ${difficulty}-letter ${tierName} game`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed to create game: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed to create game: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -5429,7 +5415,7 @@ async function fuddleBuyLetterExecute(charId) {
 
     const result = await fuddleTx('buy_letters', 'user', `char_id=${charId},count=1`, `Buy letter ${letter}`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -5481,7 +5467,7 @@ async function fuddleBuyLootboxExecute(size) {
 
     const result = await fuddleTx('buy_lootbox', 'user', `size=${size}`, `Buy ${name} Loot Box`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -5513,7 +5499,7 @@ async function fuddleClaimTournamentReward(cTier, round) {
 
     const result = await fuddleTx('claim_tournament_reward', 'user', `tier=${cTier},round=${round}`, `Claim ${tierName} reward`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -5689,7 +5675,7 @@ async function fuddleBuyFromModal(charId) {
 
     const result = await fuddleTx('buy_letters', 'user', `char_id=${charId},count=${count}`, `Buy ${count}x ${letter}`);
     if (!result || result.error) {
-        fuddleTxProgressError('Failed: ' + (result?.error || 'Unknown error'));
+        fuddleTxProgressError('Failed: ' + fuddleErrorText(result?.error));
         return;
     }
 
@@ -6162,7 +6148,7 @@ async function fuddleAdminWithdrawFees() {
         showFuddleToast(`Withdrew ${beamAmount} BEAM in fees!`, 'success');
         setTimeout(() => fuddleShowAdmin(), 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6181,7 +6167,7 @@ async function fuddleAdminWithdrawFomoFees() {
         showFuddleToast(`Withdrew ${fomoAmount} FOMO in buyback fees!`, 'success');
         setTimeout(() => fuddleShowAdmin(), 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6223,7 +6209,7 @@ async function fuddleAdminUpdateSettings() {
         showFuddleToast('Settings updated!', 'success');
         setTimeout(() => fuddleShowAdmin(), 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6244,7 +6230,7 @@ async function fuddleAdminMint() {
             fuddleShowAdmin();
         }, 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6272,7 +6258,7 @@ async function fuddleAdminForceFinalize() {
         showFuddleToast(`${tierName} Round ${t.round} finalized!`, 'success');
         setTimeout(() => fuddleShowAdmin(), 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6298,7 +6284,7 @@ async function fuddleAdminEmergencyWithdraw() {
         showFuddleToast(`Withdrew ${amount} ${assetName}!`, 'success');
         setTimeout(() => fuddleShowAdmin(), 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
@@ -6345,7 +6331,7 @@ async function fuddleAdminAddWords() {
             fuddleShowAdmin();
         }, 3000);
     } else {
-        showFuddleToast('Failed: ' + (result?.error || 'Unknown error'), 'error');
+        showFuddleToast('Failed: ' + fuddleErrorText(result?.error), 'error');
     }
 }
 
