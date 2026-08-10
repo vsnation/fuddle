@@ -6,8 +6,13 @@
 <title>Fuddle - On-Chain Word Game</title>
 <script src="BeamDappConnector.js"></script>
 <style>
-/* === Display Font — Syne for bold headings (must be first rule) === */
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&display=swap');
+/* === Display font ===
+   Syne used to be pulled from fonts.googleapis.com here, on every open. This
+   runs inside a privacy wallet, and that request tells Google each time someone
+   opens the dApp - and inside the desktop wallet it may not resolve at all, so
+   the font silently fell back anyway. Space Mono ships with this package
+   (app/fonts/), so the stack below falls back to something that is actually
+   present rather than something that has to be fetched. */
 
 /* === Base Variables (for standalone mode) === */
 :root {
@@ -3371,8 +3376,22 @@ function showFuddleToast(msg, type) {
     }
     var toast = document.createElement('div');
     var bg = type === 'error' ? 'rgba(239,68,68,0.95)' : type === 'success' ? 'rgba(16,185,129,0.95)' : type === 'warning' ? 'rgba(245,158,11,0.95)' : 'rgba(59,130,246,0.95)';
-    toast.style.cssText = 'padding:12px 20px;border-radius:10px;color:#fff;font-size:13px;font-weight:600;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);background:' + bg + ';box-shadow:0 4px 20px rgba(0,0,0,0.3);animation:fuddleFadeIn 0.2s ease;max-width:320px;';
-    toast.textContent = msg;
+    toast.style.cssText = 'padding:12px 20px;border-radius:10px;color:#fff;font-size:13px;font-weight:600;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);background:' + bg + ';box-shadow:0 4px 20px rgba(0,0,0,0.3);animation:fuddleFadeIn 0.2s ease;max-width:340px;';
+    // Accepts a string or {title, message, hint}, matching the wallet's toast.
+    // textContent alone rendered an object as "[object Object]", so anything
+    // wanting to explain itself in more than one sentence had to be flattened
+    // into a single line or become gibberish.
+    if (msg && typeof msg === 'object') {
+        var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>]/g,
+            function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]; }); };
+        toast.innerHTML =
+            (msg.title ? '<div style="margin-bottom:4px;">' + esc(msg.title) + '</div>' : '') +
+            (msg.message ? '<div style="font-weight:400;line-height:1.5;">' + esc(msg.message) + '</div>' : '') +
+            (msg.hint ? '<div style="font-weight:400;opacity:0.85;font-size:12px;margin-top:6px;line-height:1.5;">'
+                + esc(msg.hint) + '</div>' : '');
+    } else {
+        toast.textContent = msg;
+    }
     container.appendChild(toast);
     setTimeout(function() { toast.style.opacity = '0'; toast.style.transition = 'opacity 0.3s'; setTimeout(function() { toast.remove(); }, 300); }, 3000);
 }
@@ -3674,7 +3693,11 @@ async function fuddleTx(action, role, extraArgs, txLabel) {
             }
         }
         if (result && result.error) return { error: result.error.message || result.error };
-        return { success: true };
+        // Reaching here means the shader returned neither raw_data nor an error -
+        // so nothing was signed and nothing was sent. Reporting success made the
+        // caller start polling for a game or a reward that was never coming, and
+        // the player watched a progress bar for a transaction that did not exist.
+        return { error: 'The wallet did not create a transaction for this. Nothing was sent.' };
     } catch (e) {
         if (e.message && (e.message.includes('cancelled') || e.message.includes('rejected') || e.message.includes('-32021')))
             return { error: 'Transaction cancelled by user' };
@@ -5809,7 +5832,18 @@ function fuddlePollForResult() {
             fuddleState.isConfirming = false;
             fuddleState.confirmStartTime = null;
             fuddleStopConfirmTimer();
-            showFuddleToast('Block confirmation timed out. Your guess may still be processing. Go back to lobby and reopen the game to check.', 'warning');
+            // Clear the typed word. It used to be left on the board with Submit
+            // live again, so the obvious next move - press Submit - re-sent the
+            // identical guess for another fee, and if the first one landed the
+            // player had spent two of their six attempts on one word. The guess
+            // is probably still in flight; retyping it should be a decision, not
+            // the path of least resistance.
+            fuddleState.currentGuess = [];
+            showFuddleToast({
+                title: 'Still waiting on the network',
+                message: 'Your guess was sent and is most likely still confirming. It has not been lost.',
+                hint: 'Go back to the lobby and reopen this game to see the result. Do not re-enter the same word — that would cost a second fee and a second attempt.',
+            }, 'warning');
             renderFuddleGame();
             return;
         }
