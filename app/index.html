@@ -3393,13 +3393,55 @@ async function refreshWalletBalance() {
 }
 
 // Load fuddle shader WASM
+/**
+ * Load the contract body, and refuse to run on a broken one.
+ *
+ * fetch does not throw on 404 - it resolves with ok:false - so a missing or
+ * misplaced shader produced an HTML error page, arrayBuffer() accepted it
+ * happily, and those bytes were handed to the node as the contract. Every call
+ * then failed with something obscure from the node, and the only trace was a
+ * console line no player will ever open. Checked here: the response status, and
+ * the four bytes every WebAssembly module starts with.
+ */
 async function loadShaders() {
     try {
         var resp = await fetch('shaders/fuddle_app.wasm');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status + ' for shaders/fuddle_app.wasm');
         var buf = await resp.arrayBuffer();
-        fuddleShader = Array.from(new Uint8Array(buf));
+        var bytes = new Uint8Array(buf);
+        // \0asm - the WebAssembly magic number.
+        if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 ||
+            bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+            throw new Error('shaders/fuddle_app.wasm is not a WebAssembly module');
+        }
+        fuddleShader = Array.from(bytes);
         console.log('Loaded fuddle shader:', fuddleShader.length, 'bytes');
-    } catch(e) { console.error('Failed to load shader:', e); }
+    } catch (e) {
+        fuddleShader = null;
+        console.error('Failed to load shader:', e);
+        fuddleShowFatalError(
+            'This dApp is missing part of itself',
+            'The game contract could not be loaded, so nothing here can talk to the '
+            + 'blockchain. Reinstalling the dApp usually fixes it.',
+            e && e.message);
+    }
+}
+
+/** A failure the player must see, because nothing will work until it is fixed. */
+function fuddleShowFatalError(title, message, detail) {
+    if (document.getElementById('fuddle-fatal')) return;
+    var el = document.createElement('div');
+    el.id = 'fuddle-fatal';
+    el.setAttribute('role', 'alert');
+    el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;'
+        + 'justify-content:center;padding:24px;background:rgba(5,10,15,0.94);';
+    el.innerHTML = '<div style="max-width:420px;text-align:center;">'
+        + '<h2 style="color:#ef4444;margin:0 0 10px;font-size:19px;">' + title + '</h2>'
+        + '<p style="color:#94a3b8;font-size:13px;line-height:1.6;margin:0 0 12px;">' + message + '</p>'
+        + (detail ? '<code style="display:block;color:#64748b;font-size:11px;word-break:break-all;">'
+             + String(detail).replace(/</g, '&lt;') + '</code>' : '')
+        + '</div>';
+    document.body.appendChild(el);
 }
 
 // Stub - no USD prices in standalone mode
@@ -5218,6 +5260,14 @@ function fuddleShowDiffPicker(cTier) {
                 <div style="display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.08);margin-top:6px;padding-top:6px;">
                     <span>Most you can spend</span><strong style="color:var(--text-primary);">${fuddleFormatBeam(fuddleWorstCaseCost(entryCost))} BEAM</strong></div>
             </div>
+            <!-- Guesses also spend letters, and nothing said so until you were
+                 on the board having already paid. -->
+            ${fuddleTotalLetters() < 12 ? `
+            <p style="margin:-8px 0 16px;padding:9px 12px;background:rgba(245,158,11,0.12);border-radius:8px;font-size:12px;line-height:1.5;color:var(--warning);text-align:left;">
+                Guesses also spend letters, and you hold ${fuddleTotalLetters()}.
+                You can buy more from the Letter Shop at any time &mdash; but with
+                none, a new board cannot be played yet.
+            </p>` : ''}
 
             <div class="fuddle-diff-picker">
                 <button class="fuddle-diff-btn" onclick="this.closest('.fuddle-result-overlay').remove(); fuddleCreateGame(4, ${cTier})">
